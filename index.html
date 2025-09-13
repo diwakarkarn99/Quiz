@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quiz App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+  <style>
+    /* Neon Gradient Background */
+    body {
+      font-family: 'Poppins', sans-serif;
+      background: linear-gradient(135deg, #ff0099, #493240, #00f0ff, #fffc00);
+      background-size: 400% 400%;
+      animation: gradientBG 15s ease infinite;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      color: #fff;
+    }
+
+    @keyframes gradientBG {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .fade-in { animation: fadeIn 1s ease-in-out forwards; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    .highlight { animation: glow 1s ease-in-out; }
+    @keyframes glow { 0% { text-shadow: 0 0 10px yellow; } 100% { text-shadow: none; } }
+  </style>
+</head>
+<body class="text-white">
+
+  <!-- Intro Screen -->
+  <div id="intro" class="text-center fade-in">
+    <h1 class="text-4xl md:text-6xl font-bold mb-6">Powered by <span class="text-yellow-400">Diwakar Karn</span></h1>
+    <button onclick="showLevelScreen()" class="px-6 py-3 bg-blue-600 hover:bg-blue-800 rounded-2xl shadow-lg text-xl">
+      Continue
+    </button>
+  </div>
+
+  <!-- Level Selection -->
+  <div id="level-screen" class="hidden text-center fade-in">
+    <h2 class="text-3xl font-bold mb-6">Choose Your Level</h2>
+    <div class="space-x-4">
+      <button onclick="startQuiz('easy')" class="px-6 py-3 bg-green-600 hover:bg-green-800 rounded-xl text-lg">Easy</button>
+      <button onclick="startQuiz('medium')" class="px-6 py-3 bg-yellow-600 hover:bg-yellow-800 rounded-xl text-lg">Medium</button>
+      <button onclick="startQuiz('hard')" class="px-6 py-3 bg-red-600 hover:bg-red-800 rounded-xl text-lg">Hard</button>
+    </div>
+  </div>
+
+  <!-- Quiz Screen -->
+  <div id="quiz-screen" class="hidden fade-in relative w-full max-w-2xl">
+    <!-- Exit button -->
+    <div class="absolute top-2 left-2">
+      <button onclick="endQuiz()" class="bg-red-600 hover:bg-red-800 px-4 py-2 rounded-xl text-sm">Exit</button>
+    </div>
+
+    <!-- Scoreboard -->
+    <div class="absolute top-2 right-2 bg-black bg-opacity-60 px-4 py-2 rounded-xl text-sm">
+      <p id="scoreboard">Asked: 0 | Correct: 0</p>
+    </div>
+
+    <!-- Question -->
+    <div class="bg-black bg-opacity-60 p-6 rounded-2xl shadow-xl text-center mt-20">
+      <h2 id="question" class="text-lg md:text-xl mb-6"></h2>
+      <div id="answers" class="space-y-3"></div>
+      <p id="feedback" class="mt-4 text-lg font-bold"></p>
+
+      <!-- Navigation buttons -->
+      <div class="flex justify-center space-x-4 mt-6">
+        <button id="next-btn" onclick="nextQuestion()" class="hidden px-6 py-2 bg-green-600 hover:bg-green-800 rounded-xl">Next</button>
+        <button id="skip-btn" onclick="skipQuestion()" class="px-6 py-2 bg-yellow-600 hover:bg-yellow-800 rounded-xl">Skip</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Exit Screen -->
+  <div id="exit-screen" class="hidden text-center fade-in">
+    <h1 class="text-4xl md:text-6xl font-bold mb-6">🙏 Thank You for Playing</h1>
+    <p class="text-xl">Please Visit Again</p>
+  </div>
+
+  <script>
+    let currentQuestion = {};
+    let asked = 0, correct = 0;
+    let currentLevel = "medium";
+
+    function showLevelScreen() {
+      document.getElementById("intro").classList.add("hidden");
+      document.getElementById("level-screen").classList.remove("hidden");
+    }
+
+    async function startQuiz(level) {
+      currentLevel = level;
+      asked = 0; correct = 0;
+      document.getElementById("level-screen").classList.add("hidden");
+      document.getElementById("quiz-screen").classList.remove("hidden");
+      fetchQuestion(level);
+    }
+
+    async function fetchQuestion(level) {
+      const category = 18; // Science: Computers
+      const response = await axios.get(`https://opentdb.com/api.php?amount=1&category=${category}&difficulty=${level}&type=multiple`);
+      const data = response.data.results[0];
+
+      currentQuestion = {
+        question: decodeHTMLEntities(data.question),
+        correct: decodeHTMLEntities(data.correct_answer),
+        options: shuffle([data.correct_answer, ...data.incorrect_answers].map(decodeHTMLEntities))
+      };
+
+      asked++;
+      updateScore();
+      showQuestion();
+    }
+
+    function showQuestion() {
+      document.getElementById("feedback").textContent = "";
+      document.getElementById("next-btn").classList.add("hidden");
+
+      const qEl = document.getElementById("question");
+      qEl.textContent = currentQuestion.question;
+      qEl.classList.add("highlight");
+      setTimeout(() => qEl.classList.remove("highlight"), 800);
+
+      const answersDiv = document.getElementById("answers");
+      answersDiv.innerHTML = "";
+
+      currentQuestion.options.forEach(option => {
+        const btn = document.createElement("button");
+        btn.textContent = option;
+        btn.className = "block w-full px-4 py-3 bg-blue-600 hover:bg-blue-800 rounded-xl transition duration-300";
+        btn.onclick = () => checkAnswer(option, btn);
+        answersDiv.appendChild(btn);
+      });
+    }
+
+    function checkAnswer(selected, btn) {
+      const answerButtons = document.querySelectorAll("#answers button");
+      answerButtons.forEach(b => b.disabled = true);
+
+      if (selected === currentQuestion.correct) {
+        correct++;
+        btn.classList.add("bg-green-600");
+        document.getElementById("feedback").textContent = "✅ Correct!";
+      } else {
+        btn.classList.add("bg-red-600");
+        document.getElementById("feedback").textContent = "❌ Wrong! Correct Answer: " + currentQuestion.correct;
+
+        // highlight correct answer
+        answerButtons.forEach(b => {
+          if (b.textContent === currentQuestion.correct) {
+            b.classList.add("bg-green-600");
+          }
+        });
+      }
+
+      updateScore();
+      document.getElementById("next-btn").classList.remove("hidden");
+    }
+
+    function nextQuestion() {
+      fetchQuestion(currentLevel);
+    }
+
+    function skipQuestion() {
+      fetchQuestion(currentLevel);
+    }
+
+    function updateScore() {
+      document.getElementById("scoreboard").textContent = `Asked: ${asked} | Correct: ${correct}`;
+    }
+
+    function endQuiz() {
+      document.getElementById("quiz-screen").classList.add("hidden");
+      document.getElementById("exit-screen").classList.remove("hidden");
+    }
+
+    function shuffle(array) {
+      return array.sort(() => Math.random() - 0.5);
+    }
+
+    function decodeHTMLEntities(text) {
+      var txt = document.createElement("textarea");
+      txt.innerHTML = text;
+      return txt.value;
+    }
+  </script>
+</body>
+</html>
